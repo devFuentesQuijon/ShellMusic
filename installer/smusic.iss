@@ -49,7 +49,7 @@ Name: "{userprograms}\ShellMusic"; Filename: "{app}\smusic.exe"; Comment: "Shell
 ; Instalación por usuario (PrivilegesRequired=lowest), así que winget corre
 ; sin elevar. Cada paquete solo se instala si no está ya en el PATH.
 Filename: "powershell.exe"; \
-  Parameters: "-NoProfile -Command ""$m=Get-Command mpv -ErrorAction SilentlyContinue; $y=Get-Command yt-dlp -ErrorAction SilentlyContinue; if(-not $m){winget install -e --id mpv --accept-source-agreements --accept-package-agreements}; if(-not $y){winget install -e --id yt-dlp --accept-source-agreements --accept-package-agreements}"""; \
+  Parameters: "-NoProfile -Command ""$m=Get-Command mpv -ErrorAction SilentlyContinue; $y=Get-Command yt-dlp -ErrorAction SilentlyContinue; if(-not $m){{winget install -e --id mpv --accept-source-agreements --accept-package-agreements}}; if(-not $y){{winget install -e --id yt-dlp --accept-source-agreements --accept-package-agreements}}"""; \
   Description: "Instalar dependencias (mpv y yt-dlp) con winget"; \
   Flags: postinstall runasoriginaluser
 
