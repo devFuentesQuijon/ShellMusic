@@ -600,9 +600,10 @@ fn build_providers(config: &Config) -> Vec<(ProviderKind, Arc<dyn MusicProvider>
 }
 
 async fn check_dependencies() -> Result<String> {
+    let os = std::env::consts::OS;
     let (mpv, ytdlp) = tokio::join!(
-        check("mpv", "windows"),
-        check("yt-dlp", "windows"),
+        check("mpv", os),
+        check("yt-dlp", os),
     );
     mpv?;
     // La versión de yt-dlp se reutiliza para el aviso de antigüedad: evita
@@ -616,40 +617,34 @@ async fn check_dependencies() -> Result<String> {
 /// luego pip en otros sistemas. Si la instalación falla o no es necesaria,
 /// devuelve Ok sin instalar.
 async fn install(binary: &str, system: &str) -> Result<()> {
-    let install_cmd = match system {
-        "windows" => {
-            if Command::new("winget")
-                .arg("install")
-                .arg(binary)
-                .arg("--accept-package-agreements")
-                .arg("--accept-source-agreements")
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .output()
-                .await
-                .is_ok()
-            {
-                return Ok(());
-            }
-            bail!("winget no disponible")
-        }
-        "linux" | "macos" => {
-            if Command::new("pip")
-                .arg("install")
-                .arg(binary)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .output()
-                .await
-                .is_ok()
-            {
-                return Ok(());
-            }
-            bail!("pip no disponible")
-        }
-        _ => bail!("sistema no soportado"),
+    let ok = match system {
+        "windows" => Command::new("winget")
+            .arg("install")
+            .arg(binary)
+            .arg("--accept-package-agreements")
+            .arg("--accept-source-agreements")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .await
+            .map(|o| o.status.success())
+            .unwrap_or(false),
+        "linux" | "macos" => Command::new("pip")
+            .arg("install")
+            .arg(binary)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .await
+            .map(|o| o.status.success())
+            .unwrap_or(false),
+        _ => false,
     };
-    bail!("instalación fallida: {install_cmd:?}")
+    if ok {
+        Ok(())
+    } else {
+        bail!("No se pudo instalar «{binary}» automáticamente")
+    }
 }
 
 /// Comprueba que `binary` está en el PATH y devuelve la primera línea de
