@@ -14,6 +14,7 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
             ("s", "stop"),
             ("← / →", "seek ∓5 s (Shift: ∓30 s)"),
             ("0–9", "seek al 0–90 % de la pista"),
+            ("v", "reproducir la pista desde el principio"),
             ("+ / -", "volumen"),
             ("n / p", "siguiente / anterior de la cola"),
             ("l", "repetición: off → cola → pista"),

@@ -552,6 +552,21 @@ fn playback_key(
         KeyCode::Right => seek_by(app, player, tx, seek_step(key)),
         KeyCode::Char('l') => app.next_repeat_mode(),
         KeyCode::Char('S') => shuffle_queue(app),
+        // v: reproducir la pista actual desde el principio; si estaba en
+        // pausa, reanuda (a diferencia del seek al 0 % con `0`).
+        KeyCode::Char('v') => {
+            if app.queue.current_track().is_none() {
+                app.message = Some(Message::info("nada en reproducción"));
+            } else {
+                if app.status.paused {
+                    spawn_player(player, tx, |p| async move { p.toggle_pause().await });
+                }
+                spawn_player(player, tx, |p| async move {
+                    p.seek_to(Duration::ZERO).await
+                });
+                app.message = Some(Message::info("reiniciando la pista"));
+            }
+        }
         KeyCode::Char('y') => copy_track(app),
         KeyCode::Char('?') => app.overlay = Overlay::Help,
         KeyCode::Char(':') => {
@@ -1321,5 +1336,156 @@ fn overlay_pick_key(app: &mut App, key: KeyEvent, track: Track) {
         KeyCode::Char('g') => app.overlay_list_state.select(Some(0)),
         KeyCode::Char('G') => app.overlay_list_state.select(Some(count)),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+    use crate::config::Config;
+    use crate::player::PlaybackStatus;
+    use crate::providers::ProviderKind;
+
+    /// Mock que cuenta las llamadas que importa la tecla `v`.
+    #[derive(Default)]
+    struct RecordingPlayer {
+        seeks_to_zero: AtomicUsize,
+        pause_toggles: AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl Player for RecordingPlayer {
+        async fn play(&self, _url: &str, _start: Option<Duration>) -> anyhow::Result<()> {
+            Ok(())
+        }
+        async fn toggle_pause(&self) -> anyhow::Result<()> {
+            self.pause_toggles.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+        async fn stop(&self) -> anyhow::Result<()> {
+            Ok(())
+        }
+        async fn seek(&self, _seconds: i32) -> anyhow::Result<()> {
+            Ok(())
+        }
+        async fn seek_to(&self, position: Duration) -> anyhow::Result<()> {
+            if position.is_zero() {
+                self.seeks_to_zero.fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(())
+        }
+        async fn set_volume(&self, _volume: u8) -> anyhow::Result<()> {
+            Ok(())
+        }
+        async fn status(&self) -> anyhow::Result<PlaybackStatus> {
+            Ok(PlaybackStatus::default())
+        }
+    }
+
+    fn test_app(with_current: bool) -> App {
+        let mut app = App::with_data_dir(
+            &Config::default(),
+            &std::env::temp_dir().join(format!(
+                "shellmusic-input-test-{}-{:016x}",
+                std::process::id(),
+                crate::state_file::random_suffix()
+            )),
+        )
+        .unwrap();
+        app.focus = Focus::Browsing;
+        if with_current {
+            app.queue.add(Track {
+                id: "a".to_string(),
+                title: "título a".to_string(),
+                artist: "artista".to_string(),
+                duration: None,
+                source_url: "https://example.com/a".to_string(),
+                provider: ProviderKind::Youtube,
+            });
+            app.queue.current = Some(0);
+        }
+        app
+    }
+
+    fn press_v(app: &mut App, player: &Arc<dyn Player>, tx: &mpsc::UnboundedSender<AppMsg>) {
+        handle_key(app, KeyEvent::from(KeyCode::Char('v')), player, tx);
+    }
+
+    #[tokio::test]
+    async fn v_seeks_to_start_and_keeps_playing() {
+        let mut app = test_app(true);
+        let recorder = Arc::new(RecordingPlayer::default());
+        let player: Arc<dyn Player> = recorder.clone();
+        let (tx, _rx) = mpsc::unbounded_channel();
+
+        press_v(&mut app, &player, &tx);
+        assert!(
+            app.message
+                .as_ref()
+                .is_some_and(|m| m.text.contains("reiniciando")),
+            "aviso de reinicio"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(
+            recorder.seeks_to_zero.load(Ordering::SeqCst),
+            1,
+            "un seek al inicio"
+        );
+        assert_eq!(
+            recorder.pause_toggles.load(Ordering::SeqCst),
+            0,
+            "sin tocar la pausa si ya suena"
+        );
+    }
+
+    #[tokio::test]
+    async fn v_resumes_when_paused() {
+        let mut app = test_app(true);
+        app.status.paused = true;
+        let recorder = Arc::new(RecordingPlayer::default());
+        let player: Arc<dyn Player> = recorder.clone();
+        let (tx, _rx) = mpsc::unbounded_channel();
+
+        press_v(&mut app, &player, &tx);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(
+            recorder.seeks_to_zero.load(Ordering::SeqCst),
+            1,
+            "seek al inicio"
+        );
+        assert_eq!(
+            recorder.pause_toggles.load(Ordering::SeqCst),
+            1,
+            "reanuda la pausa"
+        );
+    }
+
+    #[tokio::test]
+    async fn v_without_current_track_warns_and_does_nothing() {
+        let mut app = test_app(false);
+        let recorder = Arc::new(RecordingPlayer::default());
+        let player: Arc<dyn Player> = recorder.clone();
+        let (tx, _rx) = mpsc::unbounded_channel();
+
+        press_v(&mut app, &player, &tx);
+        assert!(
+            app.message
+                .as_ref()
+                .is_some_and(|m| m.text.contains("nada en reproducción")),
+            "aviso de nada en reproducción"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(
+            recorder.seeks_to_zero.load(Ordering::SeqCst),
+            0,
+            "sin seek si no hay pista"
+        );
+        assert_eq!(
+            recorder.pause_toggles.load(Ordering::SeqCst),
+            0,
+            "sin pausa si no hay pista"
+        );
     }
 }

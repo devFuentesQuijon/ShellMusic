@@ -30,6 +30,7 @@ Mientras se edita la búsqueda, las teclas se capturan como texto; los controles
 | s | Resultados / Cola / Favoritos | Stop |
 | ← / → | Resultados / Cola / Favoritos | Seek ∓5 s dentro de la pista (con Shift: ∓30 s) |
 | 0–9 | Resultados / Cola / Favoritos | Seek al 0–90 % de la pista (como mpv: `5` a la mitad, `0` al inicio) |
+| v | Resultados / Cola / Favoritos | Reproducir la pista actual desde el principio (seek al 0 % y, si estaba en pausa, reanuda) |
 | + / - | Resultados / Cola / Favoritos | Volumen arriba / abajo |
 | n / p | Resultados / Cola / Favoritos | Siguiente / anterior pista de la cola (sin bucle) |
 | l | Resultados / Cola / Favoritos | Ciclar repetición: off → toda la cola → pista actual |

@@ -593,6 +593,16 @@ impl Player for MpvPlayer {
         Ok(())
     }
 
+    async fn seek_to(&self, position: Duration) -> Result<()> {
+        self.command(vec![
+            "set_property".into(),
+            "time-pos".into(),
+            position.as_secs_f64().into(),
+        ])
+        .await?;
+        Ok(())
+    }
+
     async fn set_volume(&self, volume: u8) -> Result<()> {
         self.command(vec![
             "set_property".into(),

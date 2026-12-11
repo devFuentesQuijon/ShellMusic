@@ -66,6 +66,12 @@ pub trait Player: Send + Sync {
     async fn stop(&self) -> Result<()>;
     /// Salto relativo dentro de la pista (segundos, puede ser negativo).
     async fn seek(&self, seconds: i32) -> Result<()>;
+    /// Seek absoluto a una posición de la pista. El valor por defecto
+    /// no-op mantiene compilados los reproductores de prueba que no
+    /// implementan seek absoluto.
+    async fn seek_to(&self, _position: Duration) -> Result<()> {
+        Ok(())
+    }
     async fn set_volume(&self, volume: u8) -> Result<()>;
     async fn status(&self) -> Result<PlaybackStatus>;
 }
